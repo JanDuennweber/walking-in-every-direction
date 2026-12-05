@@ -14,6 +14,8 @@ Usage (from code/):
 """
 
 import argparse
+import csv
+import os
 
 import torch
 
@@ -40,9 +42,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", required=True)
     ap.add_argument("--model", action="append", required=True, help="arch:path.pt")
+    ap.add_argument("--csv", help="also append the results to this CSV file")
+    ap.add_argument("--label", default="", help="condition label for the CSV, e.g. row4")
     args = ap.parse_args()
 
     frames = load(args.data)
+    rows = []
     print(f"== {args.data}: {len(frames)} frames")
     print(f"{'model':50s} {'IoU':>4s} {'legacy':>7s} {'prec':>6s} {'rec':>6s} {'F1':>6s}  #gt/#pred")
     for spec in args.model:
@@ -55,6 +60,18 @@ def main():
             r = res[t]
             print(f"{path[-50:]:50s} {t:4.2f} {r['legacy']:7.3f} {r['prec']:6.3f} {r['rec']:6.3f} "
                   f"{r['f1']:6.3f}  {n_gt}/{n_pred}")
+            rows.append({"label": args.label, "model": path, "data": os.path.basename(args.data),
+                         "iou_threshold": t, "legacy": r["legacy"], "precision": r["prec"],
+                         "recall": r["rec"], "f1": r["f1"], "n_gt": n_gt, "n_pred": n_pred})
+
+    if args.csv:
+        os.makedirs(os.path.dirname(os.path.abspath(args.csv)), exist_ok=True)
+        new = not os.path.exists(args.csv)
+        with open(args.csv, "a", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]))
+            if new:
+                w.writeheader()
+            w.writerows(rows)
 
 
 if __name__ == "__main__":

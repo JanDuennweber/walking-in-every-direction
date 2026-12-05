@@ -119,7 +119,7 @@ that need no training and to score all methods with a stricter metric.
 |---|---|
 | `code/baselines.py` | Baseline 1: connected components of activated triangles (sharing an edge or a corner, using the real triangle layout; 4-/8-connectivity on the 20 x 40 array for comparison). Baseline 2: mean-shift and DBSCAN clustering of triangle centroids, with the bandwidth/eps chosen on the synthetic validation set only. |
 | `code/evaluate_matched.py` | Scores trained models with exactly the same metrics as `baselines.py`. |
-| `run_baselines.sh` | Runs both on the real held-out test set and the synthetic validation set, using the models in `results/<row>/models/` from `run_table3_final.sh`; output in `results_baselines/`. |
+| `run_baselines.sh` | Runs the baselines and evaluates every trained model it finds (`results/<row>/models/` from `run_table3_final.sh`, `results_seeds/<cond>/seed<k>/models/` from `run_table3_seeds.sh`) on the real held-out test set and the synthetic validation set; writes per-model results and `summary.txt` (mean ± sd over seeds) to `results_baselines/`. |
 
 Both report two metrics at IoU 0.50 / 0.75 / 0.95:
 
@@ -131,8 +131,9 @@ Both report two metrics at IoU 0.50 / 0.75 / 0.95:
   annotated feet, F1, pooled over all frames.
 
 ```bash
+./run_table3_seeds.sh     # trains the models (GPU), if not done yet
 ./run_baselines.sh        # CPU only, about 30-40 minutes
-cat results_baselines/*.txt
+cat results_baselines/baselines.txt results_baselines/summary.txt
 ```
 
 ## Regenerating the synthetic data (optional)
