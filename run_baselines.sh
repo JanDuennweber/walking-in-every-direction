@@ -25,6 +25,9 @@ set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$HERE/results_baselines"
 JOBS="${JOBS:-$(nproc)}"
+# one thread per process: the networks are tiny, and PyTorch/NumPy would
+# otherwise start one thread per core in each of the parallel processes
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 mkdir -p "$OUT/models"
 rm -f "$OUT"/models/*.csv   # CSVs are appended to; start clean
 
