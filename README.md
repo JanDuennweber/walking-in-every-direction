@@ -55,6 +55,7 @@ data_generation/
 run_smoketest.sh          2-epoch check that the environment works
 run_table3_final.sh       trains and evaluates the four Table 3 conditions
 run_table3_seeds.sh       the same with seeds 1-3, plus Robinson + isotropic
+run_baselines.sh          conventional baselines and matched evaluation (see below)
 ```
 
 ## Data
@@ -108,6 +109,31 @@ For reference, on an AMD Ryzen Threadripper PRO 7965WX with two NVIDIA RTX
 (one run per GPU) and under two minutes for condition 1. Single training
 runs on the 16 held-out recordings vary noticeably with the random seed;
 compare conditions with `run_table3_seeds.sh` rather than single runs.
+
+## Conventional baselines and matched evaluation
+
+Added for the revision of the paper, to compare the network with methods
+that need no training and to score all methods with a stricter metric.
+
+| File | Purpose |
+|---|---|
+| `code/baselines.py` | Baseline 1: connected components of activated triangles (sharing an edge or a corner, using the real triangle layout; 4-/8-connectivity on the 20 x 40 array for comparison). Baseline 2: mean-shift and DBSCAN clustering of triangle centroids, with the bandwidth/eps chosen on the synthetic validation set only. |
+| `code/evaluate_matched.py` | Scores trained models with exactly the same metrics as `baselines.py`. |
+| `run_baselines.sh` | Runs both on the real held-out test set and the synthetic validation set, using the models in `results/<row>/models/` from `run_table3_final.sh`; output in `results_baselines/`. |
+
+Both report two metrics at IoU 0.50 / 0.75 / 0.95:
+
+- **legacy**: the metric of `evaluate.py` (best IoU per annotated foot,
+  averaged per frame). It does not penalize superfluous predicted clusters,
+  so precision equals recall.
+- **matched**: one-to-one (Hungarian) matching of predicted and annotated
+  feet; precision = matched / predicted clusters, recall = matched /
+  annotated feet, F1, pooled over all frames.
+
+```bash
+./run_baselines.sh        # CPU only, about 30-40 minutes
+cat results_baselines/*.txt
+```
 
 ## Regenerating the synthetic data (optional)
 
