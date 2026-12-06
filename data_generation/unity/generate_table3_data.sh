@@ -62,7 +62,7 @@ MODES="${1:-both}"
 for MODE in $MODES; do
   case "$MODE" in
     naive_360|robinson) ;;
-    narrow|robinson_hilbert|golden|periodic)
+    narrow|robinson_hilbert|robinson_hilbert_jitter|golden|periodic)
       [ "$LABELS" = "1" ] || { echo "mode $MODE only with LABELS=1" >&2; exit 1; } ;;
     *) echo "unknown mode: $MODE" >&2; exit 1 ;;
   esac

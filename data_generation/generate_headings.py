@@ -117,12 +117,24 @@ def robinson_hilbert_headings(n, seed):
     return [float(a) for a in axis[np.argsort(d, kind="stable")][:n]]
 
 
+def robinson_hilbert_jitter_headings(n, seed):
+    """robinson_hilbert with every heading shifted uniformly within its
+    36-degree sector (+-18 degrees): the directions become continuous and
+    exactly uniform overall, while the order along the tiling, and with it
+    the relative directions of the walkers of one scene, is kept up to the
+    jitter."""
+    base = np.array(robinson_hilbert_headings(n, seed))
+    jitter = np.random.default_rng(seed).uniform(-18.0, 18.0, size=n)
+    return list((base + jitter) % 360.0)
+
+
 MODES = {
     "naive_360": lambda n, seed, crossover: naive_360_headings(n, seed),
     "robinson": robinson_headings,
     "periodic": lambda n, seed, crossover: periodic_headings(n, seed),
     "golden": lambda n, seed, crossover: golden_headings(n, seed),
     "robinson_hilbert": lambda n, seed, crossover: robinson_hilbert_headings(n, seed),
+    "robinson_hilbert_jitter": lambda n, seed, crossover: robinson_hilbert_jitter_headings(n, seed),
 }
 
 

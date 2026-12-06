@@ -159,6 +159,7 @@ Heading samplers (`data_generation/generate_headings.py --mode ...`):
 | `robinson_hilbert` | axis directions of the Robinson tiling read along a Hilbert curve, so that the walkers of one scene come from one patch of the tiling |
 | `golden` | golden-angle (Fibonacci) sequence k·360°/φ² |
 | `periodic` | 0°, 36°, …, 324°, repeated |
+| `robinson_hilbert_jitter` | `robinson_hilbert`, every heading shifted uniformly within its 36° sector (continuous directions) |
 
 The walkers of one simulated scene take consecutive headings from the file,
 so the order of the headings also decides how the people within a scene walk
@@ -173,6 +174,28 @@ LABELS=1 PROJECT=/path/to/SensFloorSimulation \
 
 Output: `data/direction/<mode>/TrainingData.txt` and `Labels.txt` (all
 frames, unfiltered).
+
+Direction estimation (`code/direction.py`, `code/train_direction.py`): for
+each foot of a walker at frame t, estimate the walker's direction from the
+frames t-7 .. t (2 s). Every condition is split by scene, 85 % training and
+15 % test; every model is tested on the test scenes of every condition.
+
+- conventional baseline: connected components per frame, nearest-neighbour
+  linking back to earlier footfalls (within 1 m), direction from the oldest
+  linked footfall to the current one
+- network: dilated CNN on the 8 frames plus a mask of the queried foot,
+  isotropic or with the oriented kernel bank as first layer, trained with
+  the loss 1 - cos(angular error)
+
+```bash
+./run_direction.sh     # env: CONDS, ARCHS, SEEDS, EPOCHS, GPUS, PER_GPU
+cat results_direction/summary.txt
+```
+
+Metrics: mean and median absolute angular error, share within 15°/30°, the
+worst 10° bin of the true direction, and coverage (the baseline gives no
+estimate without an earlier footfall; such queries count as 90° error).
+`results_direction/per_direction_mean.csv` holds the error per 10° bin.
 
 ## Regenerating the synthetic data (optional)
 
