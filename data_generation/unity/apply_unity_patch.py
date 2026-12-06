@@ -63,8 +63,8 @@ REQUIRED = {
     "Simulation.cs": ["T3_HEADINGS", "t3TargetLines > 0 && FileWriteService.totalTrainingLines",
                       "TrainingDataWrapper data = getInstanceMaskTrainingData();",
                       "t3Headings[t3HeadingIndex % t3Headings.Count]", "t3Triangle != null",
-                      "starting at index"],
-    "FileWriteService.cs": ["T3_OUT_DIR", "totalTrainingLines++;", "resuming with"],
+                      "starting at index", "T4_LABELS", "t4LastLabels.Add(", "t4Frame++;"],
+    "FileWriteService.cs": ["T3_OUT_DIR", "totalTrainingLines++;", "resuming with", "Labels.txt"],
 }
 
 
@@ -220,6 +220,80 @@ def main():
                     {
                         totalTrainingLines++;
                     }"""),
+    ])
+
+    # --- walking-direction labels (direction-estimation task) -------------
+    # Enabled with T4_LABELS=1; without it the output is unchanged. Every
+    # captured frame then also gets a line in Labels.txt (lockstep with
+    # TrainingData.txt, same filtering):
+    #   <session>-<iteration>;<frame>;<time>;<foot> <foot> ...
+    # one <foot> per instance mask, in mask order:
+    #   rootId,rootTag,footName,footX,footZ,rootX,rootZ,rootYaw
+    # (positions in metres, floor x,z in [0,5]; yaw in degrees).
+    patch(scripts / "Simulation.cs", [
+        ("""    private static int t3TargetLines = 0;
+""",
+         """    private static int t3TargetLines = 0;
+    private static bool t4Labels = false;
+    private static int t4Iteration = 0;
+    private static int t4Frame = 0;
+    // iteration ids restart when an interrupted run resumes; the session id keeps them unique
+    private static string t4Session = DateTime.Now.ToString("yyyyMMddHHmmss");
+    private List<string> t4LastLabels = new List<string>();
+
+    private static string t4F(float v)
+    {
+        return v.ToString("F3", System.Globalization.CultureInfo.InvariantCulture);
+    }
+"""),
+        ("""        string target = Environment.GetEnvironmentVariable("T3_TARGET_LINES");""",
+         """        t4Labels = Environment.GetEnvironmentVariable("T4_LABELS") == "1";
+        string target = Environment.GetEnvironmentVariable("T3_TARGET_LINES");"""),
+        ("""            simulate();
+            InvokeRepeating(nameof(CaptureTrainingData), 0, 0.25f);""",
+         """            t4Iteration++;
+            t4Frame = 0;
+            simulate();
+            InvokeRepeating(nameof(CaptureTrainingData), 0, 0.25f);"""),
+        ("""        OnCaptureTrainingData(data.inputString + ":" + data.outputString);""",
+         """        string t4Line = data.inputString + ":" + data.outputString;
+        if (t4Labels)
+        {
+            t4Line += "\\t" + t4Session + "-" + t4Iteration + ";" + t4Frame + ";"
+                + Time.time.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) + ";"
+                + string.Join(" ", t4LastLabels);
+        }
+        t4Frame++;
+        OnCaptureTrainingData(t4Line);"""),
+        ("""        List<int[]> instanceMasks = new List<int[]>();""",
+         """        List<int[]> instanceMasks = new List<int[]>();
+        t4LastLabels.Clear();"""),
+        ("""            instanceMasks.Add(trianglesBelongingToInstance);""",
+         """            instanceMasks.Add(trianglesBelongingToInstance);
+            Transform t4Root = footArr[i].transform.root;
+            t4LastLabels.Add(t4Root.gameObject.GetInstanceID() + "," + t4Root.tag + "," + footArr[i].name.Replace(" ", "_") + ","
+                + t4F(footArr[i].transform.position.x) + "," + t4F(footArr[i].transform.position.z) + ","
+                + t4F(t4Root.position.x) + "," + t4F(t4Root.position.z) + "," + t4F(t4Root.eulerAngles.y));"""),
+    ])
+
+    patch(scripts / "FileWriteService.cs", [
+        ("""                string line = trainingDataStrings[i];""",
+         """                string line = trainingDataStrings[i];
+                string t4Label = null;
+                int t4Tab = line.IndexOf('\\t');
+                if (t4Tab >= 0)
+                {
+                    t4Label = line.Substring(t4Tab + 1);
+                    line = line.Substring(0, t4Tab);
+                }"""),
+        ("""                    writer.WriteLine(line);
+""",
+         """                    writer.WriteLine(line);
+                    if (t4Label != null)
+                    {
+                        File.AppendAllText(trainingDestinationFolder + "Labels.txt", t4Label + "\\n");
+                    }
+"""),
     ])
 
     check(scripts)

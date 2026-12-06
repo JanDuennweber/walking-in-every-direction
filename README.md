@@ -136,6 +136,44 @@ Both report two metrics at IoU 0.50 / 0.75 / 0.95:
 cat results_baselines/baselines.txt results_baselines/summary.txt
 ```
 
+## Walking-direction data (in progress)
+
+For the direction-estimation experiments, the Unity simulation can also
+record which walker every foot belongs to, the foot and walker positions and
+the walker's yaw (`T4_LABELS=1`, see `data_generation/unity/apply_unity_patch.py`).
+Every line of `Labels.txt` belongs to the line of `TrainingData.txt` with the
+same number:
+
+```
+<session>-<scene>;<frame>;<time>;<foot> <foot> ...
+<foot> = rootId,rootTag,footName,footX,footZ,rootX,rootZ,rootYaw   (metres, degrees)
+```
+
+Heading samplers (`data_generation/generate_headings.py --mode ...`):
+
+| Mode | Headings |
+|---|---|
+| `narrow` | the simulation's original sampler: away from the entry side ±60° (no heading file) |
+| `naive_360` | independent, uniform over [0°, 360°) |
+| `robinson` | independent draws from the ten Robinson axis directions k·36° |
+| `robinson_hilbert` | axis directions of the Robinson tiling read along a Hilbert curve, so that the walkers of one scene come from one patch of the tiling |
+| `golden` | golden-angle (Fibonacci) sequence k·360°/φ² |
+| `periodic` | 0°, 36°, …, 324°, repeated |
+
+The walkers of one simulated scene take consecutive headings from the file,
+so the order of the headings also decides how the people within a scene walk
+relative to each other.
+
+```bash
+LABELS=1 TARGET=300 PROJECT=/path/to/SensFloorSimulation \
+  data_generation/unity/generate_table3_data.sh robinson_hilbert   # short pilot
+LABELS=1 PROJECT=/path/to/SensFloorSimulation \
+  data_generation/unity/generate_table3_data.sh "narrow naive_360 robinson robinson_hilbert golden"
+```
+
+Output: `data/direction/<mode>/TrainingData.txt` and `Labels.txt` (all
+frames, unfiltered).
+
 ## Regenerating the synthetic data (optional)
 
 The data for conditions 3 and 4 was generated with the SensFloorSimulation

@@ -29,6 +29,15 @@
 # relaunches Unity if it stops writing output (e.g. a crash in the
 # simulation coroutine leaves the editor alive but idle).
 #
+# Direction-estimation data: LABELS=1 also records, per foot instance, the
+# walker it belongs to, foot and walker positions and the walker's yaw
+# (Labels.txt, one line per line of TrainingData.txt; see
+# apply_unity_patch.py). Then the work folder is work/direction_<mode>/ and
+# the raw, unfiltered TrainingData.txt + Labels.txt are copied to
+# data/direction/<mode>/. Modes for this: narrow (the original [-60,60]
+# sampler of the simulation), naive_360, robinson, robinson_hilbert, golden,
+# periodic (see data_generation/generate_headings.py).
+#
 # Needs an activated Unity license (Personal is fine). Afterwards run
 # ../../run_table3_final.sh, which picks the new files up automatically.
 set -e
@@ -43,6 +52,7 @@ STALL="${STALL:-600}"
 MAX_LAUNCHES="${MAX_LAUNCHES:-30}"
 N_HEADINGS="${N_HEADINGS:-40000}"
 HEADINGS_DIR="$SENSFLOOR/data_generation/headings"
+LABELS="${LABELS:-0}"
 MODES="${1:-both}"
 [ "$MODES" = "both" ] && MODES="naive_360 robinson"
 
@@ -50,21 +60,33 @@ MODES="${1:-both}"
 [ -f "$PROJECT/Assets/Scripts/Simulation.cs" ] || { echo "Unity project not found: $PROJECT (set PROJECT=...)" >&2; exit 1; }
 
 for MODE in $MODES; do
-  case "$MODE" in naive_360|robinson) ;; *) echo "unknown mode: $MODE" >&2; exit 1 ;; esac
-  DEST="$SENSFLOOR/data/train_${MODE}.txt"
+  case "$MODE" in
+    naive_360|robinson) ;;
+    narrow|robinson_hilbert|golden|periodic)
+      [ "$LABELS" = "1" ] || { echo "mode $MODE only with LABELS=1" >&2; exit 1; } ;;
+    *) echo "unknown mode: $MODE" >&2; exit 1 ;;
+  esac
+  if [ "$LABELS" = "1" ]; then
+    DEST="$SENSFLOOR/data/direction/$MODE/TrainingData.txt"
+    WORK="$HERE/work/direction_$MODE"
+  else
+    DEST="$SENSFLOOR/data/train_${MODE}.txt"
+    WORK="$HERE/work/$MODE"
+  fi
   if [ -f "$DEST" ] && [ "$FORCE" != "1" ]; then
     echo "=== $MODE: $DEST exists, skipping (FORCE=1 to regenerate)"
     continue
   fi
 
   HEADINGS="$HEADINGS_DIR/${MODE}_headings.csv"
-  if [ ! -f "$HEADINGS" ]; then
+  if [ "$MODE" = "narrow" ]; then
+    HEADINGS=""          # T3_HEADINGS unset: the simulation's own sampler
+  elif [ ! -f "$HEADINGS" ]; then
     mkdir -p "$HEADINGS_DIR"
     python3 "$SENSFLOOR/data_generation/generate_headings.py" --mode "$MODE" \
       --n "$N_HEADINGS" --seed 0 --out "$HEADINGS"
   fi
 
-  WORK="$HERE/work/$MODE"
   if [ ! -d "$WORK/project" ]; then
     echo "=== $MODE: copying project to $WORK"
     mkdir -p "$WORK"
@@ -89,7 +111,7 @@ for MODE in $MODES; do
     LOG="$WORK/unity_$LAUNCH.log"
     rm -f "$WORK/project/Temp/UnityLockfile"
     echo "=== $MODE: $(date +%H:%M) launch $LAUNCH, $(feet_lines)/$TARGET lines so far (log: $LOG)"
-    T3_HEADINGS="$HEADINGS" T3_OUT_DIR="$OUT_DIR" T3_TARGET_LINES="$TARGET" T3_TIMESCALE="$TIMESCALE" \
+    T4_LABELS="$LABELS" T3_HEADINGS="$HEADINGS" T3_OUT_DIR="$OUT_DIR" T3_TARGET_LINES="$TARGET" T3_TIMESCALE="$TIMESCALE" \
       "$UNITY" -batchmode -projectPath "$WORK/project" \
       -executeMethod Table3DataGen.Run -logFile "$LOG" &
     PID=$!
@@ -107,6 +129,16 @@ for MODE in $MODES; do
     done
     wait "$PID" 2>/dev/null || true
   done
+
+  if [ "$LABELS" = "1" ]; then
+    # keep everything (frame sequences need the frames without feet, too)
+    N_DATA=$(wc -l < "$OUT_DIR/TrainingData.txt"); N_LAB=$(wc -l < "$OUT_DIR/Labels.txt")
+    [ "$N_DATA" = "$N_LAB" ] || { echo "$MODE: $N_DATA data lines but $N_LAB label lines" >&2; exit 1; }
+    mkdir -p "$(dirname "$DEST")"
+    cp "$OUT_DIR/TrainingData.txt" "$OUT_DIR/Labels.txt" "$(dirname "$DEST")/"
+    echo "=== $MODE: wrote $N_DATA frames with labels to $(dirname "$DEST")"
+    continue
+  fi
 
   # Keep only lines with at least one foot instance mask (not ending in ':'),
   # like train_synthetic_old_range.txt, which has no noise-only lines.

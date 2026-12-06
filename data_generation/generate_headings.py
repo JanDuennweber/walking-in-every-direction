@@ -72,9 +72,63 @@ def naive_360_headings(n, seed):
     return list(rng.uniform(0.0, 360.0, size=n))
 
 
+def periodic_headings(n, seed):
+    """Crystal end of the spectrum: 0, 36, ..., 324, 0, 36, ... (random start)."""
+    start = np.random.default_rng(seed).integers(10)
+    return [36.0 * ((start + k) % 10) for k in range(n)]
+
+
+def golden_headings(n, seed):
+    """Fibonacci / golden-angle sequence: heading_k = k * 360/phi^2 mod 360
+    (random start phase). Aperiodic, and every run of consecutive headings
+    covers the circle almost evenly (discrepancy grows only like log N)."""
+    golden_angle = 360.0 / ((1 + 5 ** 0.5) / 2) ** 2   # about 137.508 degrees
+    phase = np.random.default_rng(seed).uniform(0.0, 360.0)
+    return list((phase + golden_angle * np.arange(n)) % 360.0)
+
+
+def robinson_hilbert_headings(n, seed):
+    """Axis directions of the triangles of a wheel-seeded Robinson tiling,
+    read along a Hilbert curve, so that consecutive headings (and hence the
+    walkers of one simulated scene) come from one spatial patch of the
+    tiling. The seed is not used: the sequence is deterministic."""
+    import cmath
+    import math
+    from verify_robinson_axes import subdivide, wheel
+    tris = wheel()
+    while len(tris) < n:
+        tris = subdivide(tris)
+    cen = np.array([(A + B + C) / 3 for _, A, B, C in tris])
+    axis = np.array([round(math.degrees(cmath.phase((B + C) / 2 - A))) % 360 for _, A, B, C in tris])
+    side = 1 << 12
+    x = ((cen.real - cen.real.min()) / np.ptp(cen.real) * (side - 1)).astype(np.int64)
+    y = ((cen.imag - cen.imag.min()) / np.ptp(cen.imag) * (side - 1)).astype(np.int64)
+    d = np.zeros(len(tris), dtype=np.int64)
+    s = side // 2
+    while s > 0:
+        rx = (x & s) > 0
+        ry = (y & s) > 0
+        d += s * s * ((3 * rx) ^ ry)
+        flip = ~ry & rx
+        x = np.where(flip, s - 1 - x, x)
+        y = np.where(flip, s - 1 - y, y)
+        x, y = np.where(~ry, y, x), np.where(~ry, x, y)
+        s //= 2
+    return [float(a) for a in axis[np.argsort(d, kind="stable")][:n]]
+
+
+MODES = {
+    "naive_360": lambda n, seed, crossover: naive_360_headings(n, seed),
+    "robinson": robinson_headings,
+    "periodic": lambda n, seed, crossover: periodic_headings(n, seed),
+    "golden": lambda n, seed, crossover: golden_headings(n, seed),
+    "robinson_hilbert": lambda n, seed, crossover: robinson_hilbert_headings(n, seed),
+}
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--mode", choices=["naive_360", "robinson"], required=True)
+    ap.add_argument("--mode", choices=list(MODES), required=True)
     ap.add_argument("--n", type=int, required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=0)
@@ -83,10 +137,7 @@ def main():
                           "at/above it, use sampled balance.")
     args = ap.parse_args()
 
-    if args.mode == "naive_360":
-        headings = naive_360_headings(args.n, args.seed)
-    else:
-        headings = robinson_headings(args.n, args.seed, args.crossover)
+    headings = MODES[args.mode](args.n, args.seed, args.crossover)
 
     with open(args.out, "w", newline="") as f:
         w = csv.writer(f)
